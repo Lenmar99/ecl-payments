@@ -1,0 +1,53 @@
+# Calibration targets for the synthetic portfolio (EUR, H1 2026 unless stated).
+# Illustrative figures for a reference payments acquirer, stated in EUR thousands;
+# the spec (docs/ecl-concept.md) rounds them. They size the synthetic portfolio
+# and do not describe any real institution.
+# Tolerance: every generated total must be within 1% of its target.
+
+tolerance: 0.01
+reporting_date: 2026-06-30
+period_start: 2026-01-01
+
+targets:
+  processed_volume_eur:
+    total: 803.8e9                 # letter p.13
+    digital: 427.9e9
+    unified_commerce: 240.9e9
+    platforms: 135.0e9
+  in_store_volume_eur: 175.7e9     # "in-person volume ... EUR 175.7 billion ... 22% of total volume"
+  net_revenue_eur:                 # note 1.1, EUR '000 x 1000
+    total: 1302.922e6
+    by_region:
+      emea: 722.528e6              # 55%
+      north_america: 358.127e6     # 27%
+      asia_pacific: 136.943e6      # 11%
+      latin_america: 85.324e6      # 7%
+    by_pillar:
+      digital: 719.677e6
+      unified_commerce: 417.704e6
+      platforms: 165.541e6
+  trade_receivables_eur: 245.573e6                    # balance sheet
+  receivables_merchants_and_fi_eur: 602.813e6         # balance sheet
+  payables_merchants_and_fi_eur: 8097.373e6           # balance sheet
+  cash_central_banks_eur: 9106.305e6                  # note 9
+  cash_commercial_banks_eur: 3286.507e6               # note 9
+  guarantees_and_lcs_issued_eur: 116.448e6            # note 17 (commitments)
+  write_offs_eur:                                     # note 10
+    h1_2025: 1.956e6
+    h1_2026: 15.385e6
+  # Phase 1 data generator places a single-counterparty event and a legacy
+  # clean-up inside H1 2026 write-offs. The P&L charges below are engine outputs
+  # (phase 6 / phase 8) and are recorded here for later phases.
+  pnl_charge_eur:
+    h1_2025: 2.620e6               # 1.956 write-offs + 0.664 allowance additions
+    h1_2026: 16.064e6              # 15.385 write-offs + 0.679 allowance additions
+  opening_balance_sheet:            # 31 Dec 2025 comparatives (same statements)
+    date: 2025-12-31
+    trade_receivables_eur: 217.007e6
+    receivables_merchants_and_fi_eur: 561.683e6
+    cash_central_banks_eur: 7772.324e6
+    cash_commercial_banks_eur: 3025.077e6
+  capital_book:                    # NOT DISCLOSED: placeholder from the spec
+    outstanding_eur: 500.0e6
+    open_advances: 20000
+    max_advance_eur: 100000

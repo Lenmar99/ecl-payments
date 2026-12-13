@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+data/*.duckdb
+data/*.duckdb.wal
+web/node_modules/
+web/dist/
+.DS_Store
+
+# Working material kept beside the project; not part of the published model
+Repository/
+*visual_intelligence*
+*.pdf
+*.zip
+*.xlsx
+web/test-results/
+*.tsbuildinfo

@@ -1,0 +1,16 @@
+# Macro scenario paths (3 years, quarterly, per region). Weights come from
+# model_parameters.scenario_weights. Values are placeholders.
+# Each scenario: starting level, shock at the trough quarter, linear recovery.
+
+start_quarter: 2026Q3
+quarters: 12
+trough_quarter: 4          # index (1-based) of the worst quarter
+
+# Long-run means (X-bar) live in model_parameters.macro_long_run: paths are built around them.
+
+# shock at trough, added to the long-run mean (index shocks in points vs 100)
+shocks:
+  upside:   {gdp_growth: 0.8,  unemployment: -0.5, consumer_spending: 0.9,  insolvency_rate: -0.15, airline_index: 5,   travel_index: 5,   retail_index: 4}
+  base:     {gdp_growth: 0.0,  unemployment: 0.0,  consumer_spending: 0.0,  insolvency_rate: 0.0,   airline_index: 0,   travel_index: 0,   retail_index: 0}
+  downside: {gdp_growth: -2.0, unemployment: 1.5,  consumer_spending: -2.2, insolvency_rate: 0.5,   airline_index: -15, travel_index: -12, retail_index: -8}
+  severe:   {gdp_growth: -4.5, unemployment: 3.5,  consumer_spending: -5.0, insolvency_rate: 1.2,   airline_index: -40, travel_index: -32, retail_index: -18}

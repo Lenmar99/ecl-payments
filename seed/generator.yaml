@@ -1,0 +1,164 @@
+# Settings for the synthetic portfolio generator (datagen/).
+# Distribution shapes are placeholders; totals are rescaled to
+# seed/calibration_targets.yaml, so only shapes and mixes matter here.
+
+seed: 20260630
+generator_version: "1.0.0"
+
+merchants:
+  count:
+    enterprise: 300
+    mid_market: 4700
+    smb: 22000
+  # pillar mix by size tier (SMB sits on platforms)
+  pillar_mix:
+    enterprise: {digital: 0.55, unified_commerce: 0.40, platforms: 0.05}
+    mid_market: {digital: 0.50, unified_commerce: 0.35, platforms: 0.15}
+    smb: {digital: 0.0, unified_commerce: 0.0, platforms: 1.0}
+  region_mix: {emea: 0.52, north_america: 0.28, asia_pacific: 0.12, latin_america: 0.08}
+  # lognormal sigma of half-year volume within a size tier; tier volume weights
+  volume_sigma: {enterprise: 1.1, mid_market: 1.2, smb: 1.2}
+  tier_volume_share: {enterprise: 0.63, mid_market: 0.36, smb: 0.01}
+  platform_partners: [PlatformA, PlatformB, PlatformC, PlatformD, PlatformE, PlatformF]
+  onboarding_years_back: 12
+  watchlist_share: 0.02
+  account_status_mix: {active: 0.96, dormant: 0.03, offboarded: 0.01}
+  # merchants under an insolvency or fraud-investigation flag (stage 3 trigger)
+  credit_event_share: {insolvent: 0.003, fraud_investigation: 0.002}
+  # internal rating 1..10 probability by size tier
+  rating_probs:
+    enterprise: [0.06, 0.14, 0.22, 0.22, 0.16, 0.10, 0.05, 0.03, 0.015, 0.005]
+    mid_market: [0.02, 0.06, 0.12, 0.18, 0.20, 0.17, 0.12, 0.08, 0.04, 0.01]
+    smb: [0.01, 0.03, 0.07, 0.12, 0.18, 0.20, 0.17, 0.12, 0.07, 0.03]
+
+# merchant categories: share of merchants, risk tier, fulfilment days range,
+# normal chargeback and refund rates (share of volume), in-store eligible
+categories:
+  retail:              {share: 0.26, risk_tier: low,    fulfil: [0, 5],    cb: 0.0010, rf: 0.060, fraud: 0.0004, in_store: true}
+  food_beverage:       {share: 0.16, risk_tier: low,    fulfil: [0, 0],    cb: 0.0003, rf: 0.010, fraud: 0.0001, in_store: true}
+  digital_goods:       {share: 0.12, risk_tier: medium, fulfil: [0, 0],    cb: 0.0025, rf: 0.020, fraud: 0.0010, in_store: false}
+  subscriptions:       {share: 0.08, risk_tier: medium, fulfil: [15, 30],  cb: 0.0020, rf: 0.030, fraud: 0.0006, in_store: false}
+  travel_airlines:     {share: 0.05, risk_tier: high,   fulfil: [45, 120], cb: 0.0015, rf: 0.080, fraud: 0.0005, in_store: false}
+  travel_hospitality:  {share: 0.07, risk_tier: high,   fulfil: [14, 60],  cb: 0.0012, rf: 0.070, fraud: 0.0004, in_store: true}
+  events_ticketing:    {share: 0.04, risk_tier: high,   fulfil: [30, 180], cb: 0.0020, rf: 0.050, fraud: 0.0006, in_store: false}
+  marketplaces:        {share: 0.08, risk_tier: medium, fulfil: [3, 10],   cb: 0.0018, rf: 0.050, fraud: 0.0008, in_store: false}
+  financial_services:  {share: 0.06, risk_tier: medium, fulfil: [0, 0],    cb: 0.0008, rf: 0.005, fraud: 0.0006, in_store: false}
+  health_beauty:       {share: 0.08, risk_tier: low,    fulfil: [0, 7],    cb: 0.0008, rf: 0.040, fraud: 0.0003, in_store: true}
+
+volume:
+  # in-store (card_pos) share of pillar volume. Digital = 0. Platforms gets the
+  # remainder so the total equals the in-store target (assumption; the split by
+  # pillar is not disclosed).
+  in_store_share: {digital: 0.0, unified_commerce: 0.60}
+  ecom_method_mix:
+    emea: {card_ecom: 0.66, wallet: 0.20, sepa_dd: 0.08, bank_transfer: 0.06}
+    north_america: {card_ecom: 0.70, wallet: 0.22, ach: 0.06, bank_transfer: 0.02}
+    asia_pacific: {card_ecom: 0.62, wallet: 0.30, bank_transfer: 0.08}
+    latin_america: {card_ecom: 0.70, wallet: 0.12, bank_transfer: 0.18}
+  daily_noise_sigma: 0.20
+  weekend_factor: {digital: 1.05, unified_commerce: 1.15, platforms: 0.85}
+  trend_sigma: 0.15               # half-year volume trend per merchant (log)
+  pre_default_spike_share: 0.004  # merchants whose volume spikes in the last 30 days
+  pre_default_spike_factor: 1.8
+  base_take_rate_bps: {enterprise: 11.0, mid_market: 20.0, smb: 30.0}  # before raking to revenue targets
+  avg_ticket_eur: {card_ecom: 65, card_pos: 38, wallet: 55, sepa_dd: 90, ach: 120, bank_transfer: 210}
+
+coverage:
+  settlement_delay_days: {enterprise: [1, 2], mid_market: [1, 3], smb: [1, 3]}
+  deposit_share_by_risk_tier: {low: 0.02, medium: 0.10, high: 0.35}
+  deposit_days_of_volume: [2, 15]
+  guarantee_share_by_risk_tier: {low: 0.0, medium: 0.01, high: 0.08}
+  guarantee_days_of_volume: [5, 30]
+  lc_share_of_guarantees: 0.4
+
+capital:
+  open_advances: 20000
+  closed_advances: 6000
+  closed_written_off_share: 0.05
+  fee_rate: [0.06, 0.12]
+  expected_term_days: [120, 300]
+  max_holdback_pct: 0.25
+  advance_to_monthly_sales: [0.3, 1.2]
+  min_advance_eur: 2000
+  origination_lookback_days: 360
+  # repayment behaviour of open advances (shares; remainder performing)
+  behaviour:
+    slow_pace: 0.08          # pace falls below 50% of expected for the last 30-60 days
+    sales_drop: 0.04         # sales down 40-70% vs prior 90 days
+    no_repayment_30: 0.025   # nothing collected for the last 30-89 days
+    no_repayment_90: 0.015   # nothing collected for the last 90+ days
+  write_off_after_days_without_payment: 120
+  weekend_sales_factor: 0.85
+  daily_sales_sigma: 0.25
+  # origination rating = current rating - notches (deteriorated advances moved down 1-3 notches)
+  performing_rating_drift: {"-1": 0.1, "0": 0.8, "1": 0.1}
+  deteriorated_rating_drift: [1, 3]
+  undrawn_offer_count: 3000
+  undrawn_offer_eur: [5000, 60000]
+  undrawn_offer_term_days: 60
+
+receivables:
+  trade:
+    invoice_count: 14000
+    payment_terms_days: 14
+    # invoices more than N days past due go to merchants rated at least R (or inactive)
+    late_payer_min_rating: {"30": 5, "90": 7}
+    # share of balance by aging bucket (days past due at reporting date)
+    # post clean-up book: about 1% more than 90 days past due (days outstanding ~31)
+    aging_mix: {current: 0.64, "1-30": 0.24, "31-60": 0.07, "61-90": 0.04, "91-180": 0.006, "181-365": 0.003, "365+": 0.001}
+  settlement_fi_share: 0.78       # share of 602.8m due from financial institutions (assumption)
+  negative_balance_count: 2500
+  negative_balance_issuing_share: 0.15
+  negative_balance_aging_mix: {current: 0.40, "1-30": 0.25, "31-60": 0.12, "61-90": 0.08, "91-180": 0.08, "181-365": 0.05, "365+": 0.02}
+
+fi_counterparties:
+  central_banks:
+    - {name: De Nederlandsche Bank, country: NL, rating: AAA, share: 0.62}
+    - {name: Federal Reserve Bank, country: US, rating: AA+, share: 0.18}
+    - {name: Bank of England, country: GB, rating: AA, share: 0.10}
+    - {name: Banco Central do Brasil, country: BR, rating: BB, share: 0.04}
+    - {name: Monetary Authority of Singapore, country: SG, rating: AAA, share: 0.04}
+    - {name: Reserve Bank of Australia, country: AU, rating: AAA, share: 0.02}
+  commercial_bank_count: 24
+  commercial_bank_ratings: {AA-: 0.10, A+: 0.25, A: 0.30, A-: 0.20, BBB+: 0.10, BBB: 0.05}
+  schemes: [Visa, Mastercard, American Express, Discover, JCB, UnionPay, Cartes Bancaires]
+  settlement_partners: [Klarna, Afterpay, PayPal, Alipay, iDEAL network, Pix network]
+  partner_ratings: {Visa: AA-, Mastercard: A+, American Express: A-, Discover: BBB+, JCB: A, UnionPay: A, Cartes Bancaires: A, Klarna: BBB-, Afterpay: BBB, PayPal: A-, Alipay: A+, iDEAL network: A, Pix network: BB}
+
+commitments:
+  guarantee_count: 36
+  lc_share: 0.35
+  beneficiaries: [Office landlord, Card scheme, Regulator, Settlement partner, Tax authority]
+  term_years: [1, 5]
+
+write_offs:
+  # half-year write-off totals for history; H1 2025 and H1 2026 are calibration
+  # targets, the others are placeholders (not disclosed in the H1 2026 letter).
+  halves:
+    H1_2024: 1.70e6
+    H2_2024: 1.85e6
+    H1_2025: 1.956e6
+    H2_2025: 2.10e6
+    H1_2026: 15.385e6
+  # H1 2026 split (assumption; split not disclosed). Business-as-usual run-rate,
+  # one counterparty event, remainder = legacy merchant-account clean-up.
+  h1_2026_business_as_usual_eur: 1.985e6
+  h1_2026_single_counterparty_eur: 9.0e6
+  events_per_half: 260
+  recovery_share: [0.0, 0.15]
+
+history:
+  # opening position (31 Dec 2025) and the H1 2026 flows that link it to 30 June
+  # invoices open at opening follow the same aging mix as the closing book (steady state)
+  settlement_lag_days: [0, 40]               # after the later of due date and opening
+  opening_negative_balance_count: 2000
+  negative_balance_resolution_days: [1, 150]
+  opening_offer_count: 2500
+  bank_balance_noise_sigma: 0.2
+  bau_write_off_dpd: [180, 365]              # days past due when written off
+  legacy_write_off_dpd: [400, 900]
+  single_counterparty_due_date: 2025-11-15
+  single_counterparty_event_date: 2026-05-14
+  credit_event_before_opening_share: 0.2
+  status_dates_from: 2024-07-01
+  watchlist_dates_from: 2025-01-01

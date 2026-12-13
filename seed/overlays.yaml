@@ -1,0 +1,57 @@
+# Example overlays (docs/ecl-concept.md, Methodology step 7). Loaded by `make seed`
+# through the overlay register, so each one is proposed and approved with an audit trail.
+# Amounts in EUR. Status after loading: approved unless `approve: false`.
+
+overlays:
+  - exposure_class: trade_receivables
+    segment: top_50_names
+    amount_eur: 1500000
+    rationale: >-
+      Concentration in the largest invoiced names. H1 2026 showed a single counterparty can
+      move the charge by EUR 9m; the matrix cannot see single-name events.
+    owner: head_of_credit_risk
+    approver: credit_committee
+    effective_date: 2026-06-30
+    expiry_date: 2026-12-31
+
+  - exposure_class: capital
+    segment: new_products_agentic_commerce
+    amount_eur: 800000
+    rationale: >-
+      Advances to merchants selling through agentic commerce and stablecoin settlement have
+      no loss history; behavioural PD not yet validated for them.
+    owner: capital_risk_lead
+    approver: credit_committee
+    effective_date: 2026-06-30
+    expiry_date: 2026-09-30
+
+  - exposure_class: merchant_liability_economic
+    segment: prepaid_subscriptions_fast_growth
+    amount_eur: 5000000
+    rationale: >-
+      Fast-growing merchants selling prepaid subscriptions: fulfilment horizon is lengthening
+      faster than the 90-day volume window captures.
+    owner: merchant_risk_lead
+    approver: chief_risk_officer
+    effective_date: 2026-06-30
+    expiry_date: 2027-03-31
+
+  - exposure_class: trade_receivables
+    segment: legacy_unclosed_accounts
+    amount_eur: 2000000
+    rationale: >-
+      Legacy merchant accounts awaiting clean-up. Clean-up completed in H1 2026, so this
+      overlay expired at 30 June and was not renewed.
+    owner: head_of_credit_risk
+    approver: credit_committee
+    effective_date: 2025-12-31
+    expiry_date: 2026-06-30
+
+  - exposure_class: issuing_negative_balances
+    segment: new_card_programs
+    amount_eur: 300000
+    rationale: Proposed buffer for card programs launched in Q2 2026; awaiting approval.
+    owner: issuing_risk_lead
+    approve: false
+    effective_date: 2026-06-30
+    expiry_date: 2026-12-31

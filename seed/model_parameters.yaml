@@ -1,0 +1,215 @@
+# Model parameters, version v1 (loaded into the model_parameters table by `make seed`).
+# All values are industry-style placeholders from docs/ecl-concept.md, to be
+# calibrated on the institution's own loss history. Approved by the credit committee.
+
+version: v1
+approved_by: credit_committee
+approved_at: 2026-06-30T00:00:00
+
+parameters:
+  fx_eur_usd:
+    description: Presentation-only EUR to USD rate
+    value: 1.15
+
+  pd_grade_table:
+    description: Internal rating 1-10 to through-the-cycle 12-month PD and S&P equivalent
+    value:
+      - {grade: 1,  pd_12m: 0.0003, sp_equivalent: AA}
+      - {grade: 2,  pd_12m: 0.0006, sp_equivalent: A+}
+      - {grade: 3,  pd_12m: 0.0010, sp_equivalent: A-}
+      - {grade: 4,  pd_12m: 0.0020, sp_equivalent: BBB+}
+      - {grade: 5,  pd_12m: 0.0040, sp_equivalent: BBB-}
+      - {grade: 6,  pd_12m: 0.0080, sp_equivalent: BB+}
+      - {grade: 7,  pd_12m: 0.0160, sp_equivalent: BB-}
+      - {grade: 8,  pd_12m: 0.0350, sp_equivalent: B}
+      - {grade: 9,  pd_12m: 0.0800, sp_equivalent: B-}
+      - {grade: 10, pd_12m: 0.2000, sp_equivalent: CCC}
+
+  fi_rating_pd:
+    description: External rating to 12-month PD (published default studies, placeholder)
+    value: {AAA: 0.0001, AA+: 0.0001, AA: 0.0002, AA-: 0.0002, A+: 0.0004, A: 0.0005, A-: 0.0007,
+            BBB+: 0.0012, BBB: 0.0018, BBB-: 0.0028, BB+: 0.0045, BB: 0.0070, BB-: 0.0120, B: 0.0300}
+
+  low_credit_risk_floor_rating:
+    description: Lowest rating eligible for the IFRS 9 low-credit-risk exemption
+    value: BBB-
+
+  satellite_betas:
+    description: Logit-PD sensitivity to macro drivers (deviation from long-run mean), by driver
+    value: {gdp_growth: -0.12, unemployment: 0.15, consumer_spending: -0.05, insolvency_rate: 0.35}
+
+  sector_index_betas:
+    description: Logit-PD sensitivity to sector index change (per 10 index points below 100)
+    value: {travel_airlines: 0.20, travel_hospitality: 0.12, events_ticketing: 0.12, retail: 0.08}
+
+  sector_index_map:
+    description: Which sector index drives each merchant category in the satellite model
+    value: {travel_airlines: airline_index, travel_hospitality: travel_index, events_ticketing: travel_index, retail: retail_index}
+
+  macro_long_run:
+    description: Long-run mean of each macro driver by region (X-bar in the satellite model)
+    value:
+      emea:          {gdp_growth: 1.3, unemployment: 6.2, consumer_spending: 1.2, insolvency_rate: 1.0}
+      north_america: {gdp_growth: 2.0, unemployment: 4.3, consumer_spending: 2.1, insolvency_rate: 0.9}
+      asia_pacific:  {gdp_growth: 3.8, unemployment: 4.0, consumer_spending: 3.5, insolvency_rate: 0.8}
+      latin_america: {gdp_growth: 2.1, unemployment: 7.5, consumer_spending: 1.8, insolvency_rate: 1.6}
+
+  satellite_horizon_quarters:
+    description: Quarters of the macro path averaged into the 12-month scenario PD
+    value: 4
+
+  scenario_weights:
+    description: Scenario probability weights, set quarterly by the credit committee
+    value: {base: 0.50, upside: 0.15, downside: 0.30, severe: 0.05}
+
+  lgd:
+    description: Loss given default by exposure class (base and downturn)
+    value:
+      merchant_unsecured: {base: 0.90, downturn: 0.95}
+      capital: {base: 0.70, downturn: 0.80}
+      trade_receivables: {base: 0.85, downturn: 0.92}
+      settlement_merchant: {base: 0.90, downturn: 0.95}
+      issuing_negative_balance: {base: 0.85, downturn: 0.92}
+      bank_senior_unsecured: {base: 0.45, downturn: 0.60}
+      central_bank: {base: 0.0, downturn: 0.0}
+      commitments: {base: 0.85, downturn: 0.92}
+
+  dispute_windows_days:
+    description: Shopper dispute window by payment method (normal / longest, e.g. unauthorized)
+    value:
+      card_ecom: {normal: 120, longest: 540}
+      card_pos: {normal: 120, longest: 540}
+      wallet: {normal: 120, longest: 540}
+      sepa_dd: {normal: 56, longest: 395}
+      ach: {normal: 2, longest: 60}
+      bank_transfer: {normal: 0, longest: 0}
+
+  default_claim_uplift:
+    description: Chargeback/refund rate multiplier at merchant default (lambda), by risk tier
+    value: {low: 3.0, medium: 4.0, high: 5.0}
+
+  undelivered_claim_share:
+    description: Share of undelivered value claimed back at default (travel ~100%)
+    value: {travel_airlines: 1.0, travel_hospitality: 0.95, events_ticketing: 0.95, default: 0.80}
+
+  pre_default_volume_factor:
+    description: Stressed volume path before default (phi), multiplier on current daily volume, by scenario
+    value: {base: 1.3, upside: 1.2, downside: 1.4, severe: 1.6}
+
+  staging_thresholds:
+    description: IFRS 9 stage triggers for Capital and Issuing
+    value:
+      pace_deficit_ratio: 0.50
+      pace_deficit_days: 30
+      no_repayment_stage2_days: 30
+      no_repayment_stage3_days: 90
+      sales_drop_ratio: 0.40
+      sales_drop_lookback_days: 90
+      pd_multiple_since_origination: 2.0
+      pd_absolute_floor: 0.01
+      issuing_dpd_stage2: 30
+      issuing_dpd_stage3: 90
+      sales_recent_days: 30
+      min_history_days: 30
+      stage3_credit_events: [insolvent, fraud_investigation]
+
+  write_off_policy:
+    description: Hard write-off age limits
+    value: {max_days_past_due: 365, closed_account_no_recovery: true}
+
+  individual_assessment:
+    description: Single-name layer thresholds
+    value: {top_n: 50, net_exposure_threshold_eur: 5000000, trade_receivable_threshold_eur: 250000}
+
+  credit_conversion_factors:
+    description: CCF by commitment type
+    value: {bank_guarantee: 1.0, letter_of_credit: 1.0, undrawn_capital_offer: 0.30}
+
+  provision_matrix_base_rates:
+    description: Trade receivable loss rate by aging bucket before forward-looking adjustment
+    value: {current: 0.002, "1-30": 0.006, "31-60": 0.02, "61-90": 0.05, "91-180": 0.15, "181-365": 0.40, "365+": 1.0}
+
+  deposit_appetite:
+    description: Required deposit = share (by internal rating) of severe-scenario net exposure before deposits
+    value:
+      scenario: severe
+      coverage_by_grade: {"1": 0.0, "2": 0.0, "3": 0.0, "4": 0.05, "5": 0.10, "6": 0.25, "7": 0.40, "8": 0.60, "9": 0.80, "10": 1.0}
+
+  day_count_basis:
+    description: Days per year when converting annual PDs to other horizons
+    value: 365
+
+  downturn_lgd_scenarios:
+    description: Scenarios that use downturn rather than base LGD
+    value: [downside, severe]
+
+  credit_impaired_dpd:
+    description: Days past due from which a receivable is credit-impaired (IFRS 9 default)
+    value: 90
+
+  trade_receivable_horizon_days:
+    description: Lifetime horizon for individually assessed trade receivables (expected collection period)
+    value: 90
+
+  provision_matrix_segment_multipliers:
+    description: Trade receivable loss-rate multiplier by merchant size tier
+    value: {enterprise: 0.8, mid_market: 1.0, smb: 1.3}
+
+  provision_matrix_forward_looking:
+    description: Forward-looking multiplier on provision-matrix loss rates, by scenario
+    value: {base: 1.0, upside: 0.9, downside: 1.25, severe: 1.6}
+
+  capital_behavioural_betas:
+    description: Behavioural PD for Capital, logit(PD) = logit(grade PD) + sum(beta x signal). Placeholder weights, to be fitted on closed advances
+    value: {pace_shortfall: 1.5, days_without_payment_per_30: 0.7, sales_decline: 1.0}
+
+  capital_term_structure:
+    description: Capital lifetime projection - period length and cap on remaining life (days)
+    value: {period_days: 30, max_life_days: 540}
+
+  issuing_negative_balance_horizon_days:
+    description: Lifetime of a drawn Issuing negative balance (expected time to recover or close)
+    value: 180
+
+  merchant_liability:
+    description: Merchant potential liability settings (refunds use a return window, not the dispute window)
+    value:
+      reversible_methods: [card_ecom, card_pos, wallet, sepa_dd, ach]
+      volume_lookback_days: 90
+      future_settlement_withhold_days: 1
+      refund_window_days: 30
+      refund_default_uplift: 1.5
+      probable_outflow_events: [insolvent, fraud_investigation]
+
+  merchant_limits:
+    description: Net exposure limits (EUR) - single name and by merchant category
+    value:
+      single_name_nead_eur: 500000000
+      sector_nead_eur: {travel_airlines: 3000000000, events_ticketing: 1500000000, travel_hospitality: 2000000000, default: 5000000000}
+
+  early_warning:
+    description: Early-warning flag thresholds (recent vs prior window)
+    value: {recent_days: 30, prior_days: 90, volume_spike_ratio: 1.5, chargeback_trend_ratio: 1.5, fulfilment_lengthening_ratio: 1.2, negative_balance_days: 7}
+
+  merchant_negative_balance_horizon_days:
+    description: Lifetime of a negative acquiring balance (expected time to recover or write off)
+    value: 180
+
+  own_funds_eur:
+    description: Regulatory own funds (CRR/CRD IV) at the reporting date, for loss-against-capital in stress tests (H1 2026 note 8)
+    value: 5310640000
+
+  sensitivity_shock:
+    description: Relative shock for the ECL sensitivities shown on every run (PD, LGD, adverse scenario weights)
+    value: 0.10
+
+  monitoring:
+    description: Model monitoring thresholds and development benchmarks
+    value:
+      development_gini: {capital_behavioural_pd: 0.60, merchant_internal_grade: 0.45}
+      gini_drop_alert: 0.10
+      calibration_confidence: 0.95
+      psi_watch: 0.10
+      psi_redevelop: 0.25
+      psi_bins: 10
+      backtest_variance: 0.20

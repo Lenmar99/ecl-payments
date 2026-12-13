@@ -1,0 +1,18 @@
+# Prototype users and roles (identification by the X-User header; no authentication).
+# analyst: run, stress, propose and renew overlays, request parameter changes, export
+# approver: approve or reject overlays and parameter changes (never their own), export
+# viewer: read only
+users:
+  - {user_name: analyst_a, role: analyst}
+  - {user_name: analyst_b, role: analyst}
+  - {user_name: head_of_credit_risk, role: analyst}
+  - {user_name: capital_risk_lead, role: analyst}
+  - {user_name: merchant_risk_lead, role: analyst}
+  - {user_name: issuing_risk_lead, role: analyst}
+  - {user_name: credit_committee, role: approver}
+  - {user_name: chief_risk_officer, role: approver}
+  - {user_name: viewer, role: viewer}
+  - {user_name: internal_audit, role: viewer}
+  # system processes (seed, period close) act as analysts
+  - {user_name: system, role: analyst}
+  - {user_name: close, role: analyst}
