@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { HashRouter, NavLink, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import { DEMO, request, setApiUser, useApi, type Run } from "./api";
-import { CurrencyContext, UserContext, useRunLink, useUser, type Currency, type Role } from "./context";
+import { BasisContext, CurrencyContext, UserContext, useRunLink, useUser, type Basis, type Currency, type Role } from "./context";
 import AuditLog from "./pages/AuditLog";
 import Bases from "./pages/Bases";
 import ModelDocs from "./pages/ModelDocs";
@@ -132,7 +132,8 @@ function readStoredUser(): string {
 }
 
 export default function App() {
-  const [currency, setCurrency] = useState<Currency>("EUR");
+  const [currency, setCurrency] = useState<Currency>("USD");
+  const [basis, setBasis] = useState<Basis>("ifrs9");
   const [user, setUserState] = useState(() => {
     const u = readStoredUser();
     setApiUser(u);
@@ -154,9 +155,11 @@ export default function App() {
   return (
     <UserContext.Provider value={{ user, role, setUser }}>
       <CurrencyContext.Provider value={{ currency, setCurrency }}>
-        <HashRouter>
-          <Shell currency={currency} setCurrency={setCurrency} />
-        </HashRouter>
+        <BasisContext.Provider value={{ basis, setBasis }}>
+          <HashRouter>
+            <Shell currency={currency} setCurrency={setCurrency} />
+          </HashRouter>
+        </BasisContext.Provider>
       </CurrencyContext.Provider>
     </UserContext.Provider>
   );

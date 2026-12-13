@@ -4,14 +4,16 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useApi, withParams, type Row, type WithRun } from "../api";
 import { Chart } from "../components/Chart";
 import { barMark, baseOption, useTokens } from "../components/chartTheme";
+import { BasisSwitch } from "../components/BasisSwitch";
 import { Exports } from "../components/Exports";
 import { Num } from "../components/Num";
 import { Table } from "../components/Table";
 import { Card, Loading, Page, Tile } from "../components/ui";
-import { useRunId, useRunLink } from "../context";
+import { BASIS_NAMES, useBasis, useRunId, useRunLink } from "../context";
 import { label, short } from "../format";
 
 type Summary = WithRun & {
+  basis: string;
   kpis: Record<string, number | null>;
   by_class: Row[];
   write_off_trend: { half: string; reason: string; eur: number }[];
@@ -21,7 +23,10 @@ const REASONS = ["business_as_usual", "single_counterparty_event", "legacy_clean
 
 export default function Overview() {
   const runId = useRunId();
-  const { data, error } = useApi<Summary>(withParams("/portfolio/summary", { run_id: runId }));
+  const { basis } = useBasis();
+  const gaap = basis === "us_gaap";
+  const name = BASIS_NAMES[basis];
+  const { data, error } = useApi<Summary>(withParams("/portfolio/summary", { run_id: runId, basis: gaap ? basis : null }));
   const nav = useNavigate();
   const link = useRunLink();
   const t = useTokens();
@@ -47,7 +52,7 @@ export default function Overview() {
 
   const classBars = useMemo(() => {
     if (!data) return null;
-    const rows = data.by_class.filter((r) => r.basis === "IFRS 9").sort((a, b) => Number(a.total_eur) - Number(b.total_eur));
+    const rows = data.by_class.filter((r) => r.basis !== "economic").sort((a, b) => Number(a.total_eur) - Number(b.total_eur));
     return {
       ...baseOption(t),
       grid: { left: 8, right: 24, top: 8, bottom: 8, containLabel: true },
@@ -76,22 +81,28 @@ export default function Overview() {
     nav(link(cls === "merchant_liability_economic" ? "/merchant-liability" : `/class/${cls}`));
   };
   return (
-    <Page title="Overview" run={run} actions={<Exports run={run} table="summary" />}
-      intro="IFRS 9 allowance (accounting view) and expected loss on merchant potential liability (economic view, not booked). Click a class to drill down; every number links to its run.">
+    <Page title="Overview" run={run} actions={<><BasisSwitch /><Exports run={run} table="summary" /></>}
+      intro={gaap
+        ? "US GAAP allowance (current expected credit loss, CECL: lifetime loss for every asset, no stages) and expected loss on merchant potential liability (economic view, not booked). Same data and scenarios as IFRS 9; the IFRS 9 vs US GAAP screen explains the differences. Click a class to drill down."
+        : "IFRS 9 allowance (accounting view) and expected loss on merchant potential liability (economic view, not booked). Click a class to drill down; every number links to its run."}>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="Total allowance (IFRS 9, incl. overlays)"><Num v={kpis.total_allowance_eur} run={run} /></Tile>
+        <Tile label={`Total allowance (${name}, incl. overlays)`}><Num v={kpis.total_allowance_eur} run={run} /></Tile>
         <Tile label="P&L credit-loss charge for the period" note={run.opening_date ? `${run.opening_date} to ${run.reporting_date}` : "needs an opening run"}>
           <Num v={kpis.pnl_charge_eur} run={run} />
         </Tile>
         <Tile label="Credit loss in basis points of volume"><Num v={kpis.credit_loss_bps_of_volume} run={run} kind="bps" digits={2} /></Tile>
         <Tile label="Allowance to write-offs (coverage)"><Num v={kpis.allowance_to_write_offs} run={run} kind="ratio" /></Tile>
-        <Tile label="Stage 2 share of Capital (exposure)"><Num v={kpis.stage2_share_capital} run={run} kind="pct" /></Tile>
+        {gaap
+          ? <Tile label="Stage 2 share of Capital (exposure)" note="US GAAP has no stages: every advance carries lifetime loss">–</Tile>
+          : <Tile label="Stage 2 share of Capital (exposure)"><Num v={kpis.stage2_share_capital} run={run} kind="pct" /></Tile>}
         <Tile label="Net merchant exposure in the top 50 names"><Num v={kpis.top50_share_net_merchant_exposure} run={run} kind="pct" /></Tile>
         <Tile label="Merchant deposit shortfall"><Num v={kpis.deposit_shortfall_eur} run={run} /></Tile>
-        <Tile label="IAS 37 provision (probable outflows)" note="booked separately from IFRS 9"><Num v={kpis.ias37_provision_eur} run={run} /></Tile>
+        {gaap
+          ? <Tile label="ASC 450 accrual (likely losses)" note="merchant liability; booked separately from the allowance"><Num v={kpis.ias37_provision_eur} run={run} /></Tile>
+          : <Tile label="IAS 37 provision (probable outflows)" note="booked separately from IFRS 9"><Num v={kpis.ias37_provision_eur} run={run} /></Tile>}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Allowance by exposure class (€m)">
+        <Card title={`Allowance by exposure class, ${name} (€m)`}>
           {classBars && <Chart option={classBars} height={240} label="Allowance by exposure class" />}
         </Card>
         <Card title="Trade receivable write-offs by half-year (€m)">

@@ -82,19 +82,39 @@ def _one(con: Connection, sql: str, params: list[Any]) -> float | None:
     return None if row is None or row[0] is None else float(row[0])
 
 
-def portfolio_summary(con: Connection, run_id: str | None) -> Json:
+BASES = ("ifrs9", "us_gaap")
+
+
+def check_basis(basis: str) -> bool:
+    """True for US GAAP; raises ValueError for an unknown basis."""
+    if basis not in BASES:
+        raise ValueError(f"unknown accounting basis '{basis}'; choose from {', '.join(BASES)}")
+    return basis == "us_gaap"
+
+
+def portfolio_summary(con: Connection, run_id: str | None, basis: str = "ifrs9") -> Json:
+    """Home-screen figures on one accounting basis: IFRS 9 (default) or US GAAP (CECL).
+    Merchant liability is economic on both; its accounting figure is the IAS 37 provision
+    or the ASC 450 accrual."""
+    gaap = check_basis(basis)
     run = resolve_run(con, run_id)
     rid = run["run_id"]
-    by_class = run_summary(con, rid)
-    ifrs9 = by_class[by_class["exposure_class"].isin(IFRS9_CLASSES)]
-    total_allowance = float(ifrs9["total_eur"].sum())
+    by_class = run_summary(con, rid, us_gaap=gaap)
+    if gaap and not (by_class["basis"] == "US GAAP").any():
+        raise LookupError(f"run {rid} has no US GAAP results")
+    allowance = by_class[by_class["exposure_class"].isin(IFRS9_CLASSES)]
+    total_allowance = float(allowance["total_eur"].sum())
     charge = written = volume = None
     if run["opening_run_id"]:
-        charge = _one(
-            con,
-            "SELECT sum(pnl_charge_cents) / 100 FROM reconciliations WHERE closing_run_id = ?",
-            [rid],
-        )
+        if gaap:
+            both = us_gaap_charge(con, run)
+            charge = both["us_gaap_eur"] if both else None
+        else:
+            charge = _one(
+                con,
+                "SELECT sum(pnl_charge_cents) / 100 FROM reconciliations WHERE closing_run_id = ?",
+                [rid],
+            )
         written = _one(
             con,
             "SELECT sum(write_offs_cents) / 100 FROM reconciliations WHERE closing_run_id = ?",
@@ -113,9 +133,10 @@ def portfolio_summary(con: Connection, run_id: str | None) -> Json:
     ).fetchone()
     liab = con.execute(
         "WITH r AS (SELECT nead_cents, row_number() OVER (ORDER BY nead_cents DESC) AS rk, "
-        "deposit_shortfall_cents, ias37_provision_cents FROM merchant_liability_results "
+        f"deposit_shortfall_cents, {'asc450_accrual_cents' if gaap else 'ias37_provision_cents'} "
+        "AS provision_cents FROM merchant_liability_results "
         "WHERE run_id = ?) SELECT sum(nead_cents) FILTER (WHERE rk <= 50), sum(nead_cents), "
-        "sum(deposit_shortfall_cents) / 100, sum(ias37_provision_cents) / 100 FROM r",
+        "sum(deposit_shortfall_cents) / 100, sum(provision_cents) / 100 FROM r",
         [rid],
     ).fetchone()
     trend = con.execute(
@@ -129,7 +150,10 @@ def portfolio_summary(con: Connection, run_id: str | None) -> Json:
         "pnl_charge_eur": charge,
         "credit_loss_bps_of_volume": charge / volume * 1e4 if charge and volume else None,
         "allowance_to_write_offs": total_allowance / written if written else None,
-        "stage2_share_capital": float(cap[0]) / float(cap[1]) if cap and cap[1] else None,
+        # no stages under US GAAP
+        "stage2_share_capital": float(cap[0]) / float(cap[1])
+        if cap and cap[1] and not gaap
+        else None,
         "top50_share_net_merchant_exposure": float(liab[0]) / float(liab[1])
         if liab and liab[1]
         else None,
@@ -137,6 +161,7 @@ def portfolio_summary(con: Connection, run_id: str | None) -> Json:
         "ias37_provision_eur": float(liab[3]) if liab and liab[3] is not None else None,
     }
     return {
+        "basis": basis,
         "run": run,
         "kpis": kpis,
         "by_class": records(by_class),
@@ -165,7 +190,11 @@ def portfolio_ecl(
     stage: int | None = None,
     limit: int = 100,
     offset: int = 0,
+    basis: str = "ifrs9",
 ) -> Json:
+    table = "run_results_us_gaap" if check_basis(basis) else "run_results"
+    if exposure_class == LIABILITY:  # economic on both bases
+        table = "run_results"
     run = resolve_run(con, run_id)
     merchant = _MERCHANT_OF.get(exposure_class, "NULL")
     stage_sql = "" if stage is None else "AND r.stage = ?"
@@ -175,12 +204,12 @@ def portfolio_ecl(
     rows = con.execute(
         f"SELECT r.exposure_id, r.stage, r.pd, r.lgd, r.ead_cents / 100 AS ead_eur, "
         f"r.ecl_cents / 100 AS ecl_eur, {merchant} AS merchant_id "
-        f"FROM run_results r WHERE r.run_id = ? AND r.exposure_class = ? "
+        f"FROM {table} r WHERE r.run_id = ? AND r.exposure_class = ? "
         f"AND r.scenario = 'weighted' {stage_sql} ORDER BY r.ecl_cents DESC LIMIT ? OFFSET ?",
         [*params, limit, offset],
     ).df()
     total = con.execute(
-        f"SELECT count(*), sum(ecl_cents) / 100, sum(ead_cents) / 100 FROM run_results r "
+        f"SELECT count(*), sum(ecl_cents) / 100, sum(ead_cents) / 100 FROM {table} r "
         f"WHERE r.run_id = ? AND r.exposure_class = ? AND r.scenario = 'weighted' {stage_sql}",
         params,
     ).fetchone()
@@ -191,6 +220,7 @@ def portfolio_ecl(
     return {
         "run": run,
         "exposure_class": exposure_class,
+        "basis": basis,
         "stage": stage,
         "count": int(total[0]) if total else 0,
         "ecl_eur": float(total[1] or 0) if total else 0.0,
@@ -615,6 +645,37 @@ def _model_by_class(con: Connection, table: str, run_id: str) -> dict[str, int]:
     return {str(c): int(v) for c, v in rows}
 
 
+def us_gaap_charge(con: Connection, run: Json) -> Json | None:
+    """The period's P&L charge on both bases. Overlays, write-offs and recoveries are the same,
+    so the US GAAP charge is the IFRS 9 charge plus the change in the model allowance gap
+    (US GAAP - IFRS 9) between the opening and closing runs. None without an opening run or
+    without US GAAP results for it."""
+    rid, opening = run["run_id"], run.get("opening_run_id")
+    if not opening:
+        return None
+    gaap, gaap_open = (_model_by_class(con, "run_results_us_gaap", r) for r in (rid, opening))
+    rec = con.execute(
+        "SELECT sum(pnl_charge_cents), sum(write_offs_cents), sum(recoveries_cents) "
+        "FROM reconciliations WHERE closing_run_id = ?",
+        [rid],
+    ).fetchone()
+    if not (gaap and gaap_open and rec and rec[0] is not None):
+        return None
+    ifrs, ifrs_open = (_model_by_class(con, "run_results", r) for r in (rid, opening))
+    shift = sum(gaap.get(c, 0) - ifrs.get(c, 0) for c in IFRS9_CLASSES) - sum(
+        gaap_open.get(c, 0) - ifrs_open.get(c, 0) for c in IFRS9_CLASSES
+    )
+    return {
+        "opening_date": run.get("opening_date"),
+        "ifrs9_eur": int(rec[0]) / 100,
+        "us_gaap_eur": (int(rec[0]) + shift) / 100,
+        "write_offs_eur": int(rec[1]) / 100,
+        "recoveries_eur": int(rec[2]) / 100,
+        "opening_ifrs9_eur": sum(ifrs_open.get(c, 0) for c in IFRS9_CLASSES) / 100,
+        "opening_us_gaap_eur": sum(gaap_open.get(c, 0) for c in IFRS9_CLASSES) / 100,
+    }
+
+
 def us_gaap_comparison(con: Connection, run_id: str | None) -> Json:
     """IFRS 9 against US GAAP (CECL) for one run: allowance by class, the P&L charge on each
     basis, the Capital book by IFRS 9 stage, and the IAS 37 provision against the ASC 450
@@ -652,30 +713,7 @@ def us_gaap_comparison(con: Connection, run_id: str | None) -> Json:
     }
     totals["difference_eur"] = totals["us_gaap_eur"] - totals["ifrs9_eur"]
 
-    charge = None
-    opening = run.get("opening_run_id")
-    if opening:
-        gaap_open = _model_by_class(con, "run_results_us_gaap", opening)
-        rec = con.execute(
-            "SELECT sum(pnl_charge_cents), sum(write_offs_cents), sum(recoveries_cents) "
-            "FROM reconciliations WHERE closing_run_id = ?",
-            [rid],
-        ).fetchone()
-        if gaap_open and rec and rec[0] is not None:
-            ifrs_open = _model_by_class(con, "run_results", opening)
-            # same overlays, write-offs and recoveries: only the model allowance differs
-            shift = sum(gaap.get(c, 0) - ifrs.get(c, 0) for c in IFRS9_CLASSES) - sum(
-                gaap_open.get(c, 0) - ifrs_open.get(c, 0) for c in IFRS9_CLASSES
-            )
-            charge = {
-                "opening_date": run.get("opening_date"),
-                "ifrs9_eur": int(rec[0]) / 100,
-                "us_gaap_eur": (int(rec[0]) + shift) / 100,
-                "write_offs_eur": int(rec[1]) / 100,
-                "recoveries_eur": int(rec[2]) / 100,
-                "opening_ifrs9_eur": sum(ifrs_open.get(c, 0) for c in IFRS9_CLASSES) / 100,
-                "opening_us_gaap_eur": sum(gaap_open.get(c, 0) for c in IFRS9_CLASSES) / 100,
-            }
+    charge = us_gaap_charge(con, run)
 
     capital = con.execute(
         "SELECT i.stage AS ifrs9_stage, count(*) AS advances, sum(i.ead_cents) / 100 AS ead_eur, "

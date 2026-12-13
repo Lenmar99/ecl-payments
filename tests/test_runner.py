@@ -311,3 +311,25 @@ def test_us_gaap_basis_stored_and_compared(seeded_db: Connection, run_id: str) -
     diff = sum(r["difference_eur"] for r in view["by_class"])
     assert abs(view["totals"]["difference_eur"] - diff) < 0.01
     assert view["liability"]["asc450_accrual_eur"] <= view["liability"]["ias37_provision_eur"]
+
+
+def test_summary_and_drill_on_either_basis(seeded_db: Connection, run_id: str) -> None:
+    """The home screen switches basis: US GAAP totals match the comparison view, stages
+    disappear, the economic class is the same on both, and an unknown basis is refused."""
+    from db.views import portfolio_ecl, portfolio_summary, us_gaap_comparison
+
+    ifrs = portfolio_summary(seeded_db, run_id)
+    gaap = portfolio_summary(seeded_db, run_id, "us_gaap")
+    cmp = us_gaap_comparison(seeded_db, run_id)["totals"]
+    assert abs(ifrs["kpis"]["total_allowance_eur"] - cmp["ifrs9_eur"]) < 0.01
+    assert abs(gaap["kpis"]["total_allowance_eur"] - cmp["us_gaap_eur"]) < 0.01
+    assert gaap["kpis"]["stage2_share_capital"] is None
+    assert {r["basis"] for r in gaap["by_class"]} == {"US GAAP", "economic"}
+    econ = [
+        [r["total_eur"] for r in s["by_class"] if r["basis"] == "economic"] for s in (ifrs, gaap)
+    ]
+    assert econ[0] == econ[1]
+    offers = portfolio_ecl(seeded_db, run_id, "undrawn_capital_offers", basis="us_gaap")
+    assert offers["ecl_eur"] == 0
+    with pytest.raises(ValueError):
+        portfolio_summary(seeded_db, run_id, "gaap")

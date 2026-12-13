@@ -8,6 +8,18 @@ export const CurrencyContext = createContext<{ currency: Currency; setCurrency: 
   setCurrency: () => undefined,
 });
 
+/** Accounting standard for the allowance: IFRS 9 or US GAAP (CECL). */
+export type Basis = "ifrs9" | "us_gaap";
+export const BASIS_NAMES: Record<Basis, string> = { ifrs9: "IFRS 9", us_gaap: "US GAAP" };
+export const BasisContext = createContext<{ basis: Basis; setBasis: (b: Basis) => void }>({
+  basis: "ifrs9",
+  setBasis: () => undefined,
+});
+
+export function useBasis() {
+  return useContext(BasisContext);
+}
+
 export type Role = "analyst" | "approver" | "viewer";
 export const UserContext = createContext<{ user: string; role: Role; setUser: (u: string) => void }>({
   user: "viewer",

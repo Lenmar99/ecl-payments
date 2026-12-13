@@ -42,7 +42,9 @@ START = [
     "/parameters/requests",
     "/audit?limit=200",
     "/bases/comparison",
+    "/portfolio/summary?basis=us_gaap",
 ]
+US_GAAP_SUMMARY = "/portfolio/summary?basis=us_gaap"
 
 
 def key(path: str) -> str:
@@ -85,6 +87,11 @@ def links(path: str, body: Any) -> list[str]:
                 found += [
                     f"/portfolio/ecl?exposure_class={v}&limit=200&stage={s}" for s in (1, 2, 3)
                 ]
+        elif field == "exposure_class" and isinstance(v, str) and path == US_GAAP_SUMMARY:
+            # US GAAP drill-downs: no stages, only credit-impaired (3) can be picked out
+            found.append(f"/portfolio/ecl?exposure_class={v}&limit=200&basis=us_gaap")
+            if v in STAGES:
+                found.append(f"/portfolio/ecl?exposure_class={v}&limit=200&stage=3&basis=us_gaap")
     if path == "/merchants?limit=10":  # Stress lab: single-name failure of the ten largest
         found += [f"/stress/single-name/{r['merchant_id']}" for r in body.get("top", [])]
     return found

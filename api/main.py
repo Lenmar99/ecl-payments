@@ -471,8 +471,11 @@ def run_lineage(run_id: str, _: Actor = Reader) -> dict[str, Any]:
 
 
 @app.get("/portfolio/summary")
-def portfolio_summary(run_id: str | None = None, _: Actor = Reader) -> dict[str, Any]:
-    return _read(views.portfolio_summary, run_id)  # type: ignore[no-any-return]
+def portfolio_summary(
+    run_id: str | None = None, basis: str = "ifrs9", _: Actor = Reader
+) -> dict[str, Any]:
+    """Home-screen figures; basis: ifrs9 (default) or us_gaap."""
+    return _read(views.portfolio_summary, run_id, basis)  # type: ignore[no-any-return]
 
 
 @app.get("/portfolio/ecl")
@@ -482,9 +485,10 @@ def portfolio_ecl(
     stage: int | None = None,
     limit: int = 100,
     offset: int = 0,
+    basis: str = "ifrs9",
     _: Actor = Reader,
 ) -> dict[str, Any]:
-    return _read(views.portfolio_ecl, run_id, exposure_class, stage, limit, offset)  # type: ignore[no-any-return]
+    return _read(views.portfolio_ecl, run_id, exposure_class, stage, limit, offset, basis)  # type: ignore[no-any-return]
 
 
 @app.get("/merchants")

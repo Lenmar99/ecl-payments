@@ -88,6 +88,7 @@ test("a number opens the lineage of its run", async ({ page }) => {
 test("USD is presentation only, at the run's rate", async ({ page }) => {
   await page.goto("/#/");
   await loaded(page);
+  await page.getByRole("button", { name: "EUR" }).click(); // USD is the default
   const tile = page.locator("main a.num[data-run-id]").first();
   const eur = await tile.textContent();
   await page.getByRole("button", { name: "USD" }).click();

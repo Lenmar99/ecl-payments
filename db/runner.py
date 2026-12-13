@@ -624,22 +624,32 @@ def run_sensitivities(run_id: str, rows: list[ResultRow], params: ParameterSet) 
     )
 
 
-def run_summary(con: Connection, run_id: str) -> pd.DataFrame:
-    """Per class: basis (IFRS 9 allowance or economic), exposures, EAD, model ECL,
-    overlays (reported separately) and the total."""
+def run_summary(con: Connection, run_id: str, us_gaap: bool = False) -> pd.DataFrame:
+    """Per class: basis (IFRS 9 or US GAAP allowance, or economic), exposures, EAD, model
+    ECL, overlays (reported separately, the same on both bases) and the total. With
+    `us_gaap`, allowance classes come from run_results_us_gaap; merchant liability stays
+    economic."""
+    source = (
+        "(SELECT * FROM run_results_us_gaap WHERE run_id = ? UNION ALL "
+        f"SELECT * FROM run_results WHERE run_id = ? AND exposure_class = '{LIABILITY}')"
+        if us_gaap
+        else "(SELECT * FROM run_results WHERE run_id = ?)"
+    )
+    label = "US GAAP" if us_gaap else "IFRS 9"
+    ids = [run_id, run_id] if us_gaap else [run_id]
     return con.execute(
         "WITH m AS (SELECT exposure_class, count(*) AS exposures, sum(ead_cents) AS ead, "
-        "  sum(ecl_cents) AS ecl FROM run_results WHERE run_id = ? AND scenario = 'weighted' "
+        f"  sum(ecl_cents) AS ecl FROM {source} WHERE scenario = 'weighted' "
         "  GROUP BY 1), "
         "o AS (SELECT exposure_class, sum(amount_cents) AS overlay FROM run_overlays "
         "  WHERE run_id = ? GROUP BY 1) "
-        "SELECT CASE WHEN m.exposure_class = ? THEN 'economic' ELSE 'IFRS 9' END AS basis, "
+        f"SELECT CASE WHEN m.exposure_class = ? THEN 'economic' ELSE '{label}' END AS basis, "
         "m.exposure_class, m.exposures, m.ead / 100 AS ead_eur, m.ecl / 100 AS ecl_eur, "
         "coalesce(o.overlay, 0) / 100 AS overlay_eur, "
         "(m.ecl + coalesce(o.overlay, 0)) / 100 AS total_eur, "
         "m.ecl / nullif(m.ead, 0) AS coverage "
         "FROM m LEFT JOIN o USING (exposure_class) ORDER BY 1 DESC, 2",
-        [run_id, run_id, LIABILITY],
+        [*ids, run_id, LIABILITY],
     ).df()
 
 
