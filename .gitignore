@@ -17,3 +17,5 @@ Repository/
 *.xlsx
 web/test-results/
 *.tsbuildinfo
+.vercel
+.env*
