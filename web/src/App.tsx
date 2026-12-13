@@ -45,7 +45,10 @@ function Shell({ currency, setCurrency }: { currency: Currency; setCurrency: (c:
   return (
     <div className="grid min-h-screen grid-cols-1 md:grid-cols-[220px_1fr]">
       <nav className="border-b border-line bg-surface p-4 md:border-b-0 md:border-r" aria-label="Screens">
-        <div className="mb-4 text-sm font-semibold">Hybrid expected credit loss</div>
+        <div className="mb-4 text-sm font-semibold">
+          ECL Payments
+          <div className="font-normal text-muted">Hybrid expected credit loss</div>
+        </div>
         <ul className="flex flex-wrap gap-1 md:block md:space-y-0.5">
           {[...SCREENS, ...GOVERNANCE].map(([to, name]) => (
             <li key={to}>
