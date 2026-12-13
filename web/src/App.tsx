@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { HashRouter, NavLink, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
-import { request, setApiUser, useApi, type Run } from "./api";
+import { DEMO, request, setApiUser, useApi, type Run } from "./api";
 import { CurrencyContext, UserContext, useRunLink, useUser, type Currency, type Role } from "./context";
 import AuditLog from "./pages/AuditLog";
 import ModelDocs from "./pages/ModelDocs";
@@ -57,14 +57,19 @@ function Shell({ currency, setCurrency }: { currency: Currency; setCurrency: (c:
           ))}
         </ul>
         <div className="mt-6 space-y-3 text-xs">
-          <UserSwitch />
-          <label className="block text-ink-2">Run
+          {DEMO ? (
+            <p className="rounded border border-line bg-page p-2 text-ink-2" role="note">
+              Read-only demo: a static snapshot of the latest closing run on synthetic data, seen as a viewer.
+              Running, approving and stress testing need the full app (see the README).
+            </p>
+          ) : <UserSwitch />}
+          {!DEMO && <label className="block text-ink-2">Run
             <select className="mt-1 w-full rounded border border-line bg-page px-1 py-1 text-ink" value={sp.get("run") ?? ""}
               onChange={(e) => { const p = new URLSearchParams(sp); if (e.target.value) p.set("run", e.target.value); else p.delete("run"); nav({ search: p.toString() }); }}>
               <option value="">Latest closing run</option>
               {choices.map((r) => <option key={r.run_id} value={r.run_id}>{r.reporting_date} · {r.parameter_version} · {r.run_id.slice(-8)}</option>)}
             </select>
-          </label>
+          </label>}
           <div className="flex gap-1" role="group" aria-label="Currency">
             {(["EUR", "USD"] as const).map((c) => (
               <button key={c} onClick={() => setCurrency(c)} aria-pressed={currency === c}
@@ -112,6 +117,7 @@ function UserSwitch() {
 }
 
 function readStoredUser(): string {
+  if (DEMO) return "viewer";
   try {
     return localStorage.getItem("ecl-user") ?? "viewer";
   } catch {

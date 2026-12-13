@@ -2,7 +2,7 @@
 UV ?= $(shell command -v uv 2>/dev/null || echo $(HOME)/Library/Python/3.9/bin/uv)
 NPM ?= npm
 
-.PHONY: install seed test lint format run api web clean ecl close e2e replay reproduce
+.PHONY: install seed test lint format run api web clean ecl close e2e replay reproduce demo demo-build
 
 install:
 	$(UV) sync --python 3.12
@@ -50,3 +50,9 @@ replay:
 
 reproduce:
 	$(UV) run python -m db.reproduce $(RUN)
+
+demo:
+	$(UV) run python -m db.demo
+
+demo-build:
+	cd web && VITE_DEMO=1 $(NPM) run build

@@ -25,7 +25,31 @@ export function setApiUser(user: string) {
   currentUser = user;
 }
 
+/** Static demo build (VITE_DEMO=1): answers come from web/public/demo, written by `make demo`. */
+export const DEMO = import.meta.env.VITE_DEMO === "1";
+export const DEMO_MESSAGE = "Not available in the read-only demo. Run the full app locally to do this.";
+
+/** Path with sorted, non-empty query parameters (mirrors key() in db/demo.py). */
+export function demoKey(path: string): string {
+  const [base, query = ""] = path.split("?");
+  const q = [...new URLSearchParams(query)].filter(([, v]) => v !== "").sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return q.length ? `${base}?${new URLSearchParams(q).toString()}` : base;
+}
+
+let demoIndex: Promise<Record<string, string>> | null = null;
+async function demoRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  if (path === "/me") return { user: "viewer", role: "viewer" } as T;
+  if (init?.method && init.method !== "GET") throw new ApiError(DEMO_MESSAGE);
+  demoIndex ??= fetch(`${import.meta.env.BASE_URL}demo/index.json`).then((r) => r.json() as Promise<Record<string, string>>);
+  const file = (await demoIndex)[demoKey(path)];
+  if (!file) throw new ApiError("This view is not part of the demo snapshot (latest closing run only).");
+  const r = await fetch(`${import.meta.env.BASE_URL}demo/${file}`);
+  if (!r.ok) throw new ApiError(r.statusText);
+  return (await r.json()) as T;
+}
+
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (DEMO) return demoRequest<T>(path, init);
   const r = await fetch(path, {
     ...init,
     headers: { "Content-Type": "application/json", "X-User": currentUser, ...(init?.headers ?? {}) },
@@ -65,6 +89,7 @@ export function useApi<T>(path: string | null, version = 0) {
 
 /** Download a file from the API (exports), with the acting user. */
 export async function download(path: string, filename: string) {
+  if (DEMO) throw new ApiError(DEMO_MESSAGE);
   const r = await fetch(path, { headers: { "X-User": currentUser } });
   if (!r.ok) {
     const body = (await r.json().catch(() => ({}))) as { detail?: string };

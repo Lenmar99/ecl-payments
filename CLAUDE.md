@@ -47,4 +47,5 @@ formulas, data model, screens, calibration targets and phase acceptance criteria
 - `make run`: API on :8000 and web on :5173 (DuckDB has one writer: stop it before `make ecl`/`make close`)
 - `make reproduce` (or `RUN=<run_id>`): re-run and compare every stored row
 - `make e2e`: Playwright UI tests against the running stack (uses installed Chrome)
+- `make demo` / `make demo-build`: static read-only snapshot for Vercel (web/public/demo, VITE_DEMO=1)
 - `docker compose up`: API, web, Postgres, Redis
