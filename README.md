@@ -8,6 +8,10 @@ It reports credit loss two ways from one engine:
   (chargebacks, refunds and undelivered goods when a merchant fails). An IAS 37 provision is
   booked only when an outflow is probable.
 
+Every run is also valued under **US GAAP** (CECL, ASC 326, with ASC 450 for merchant liability):
+the same inputs, lifetime loss for every asset with no stages, and reversion to long-run default
+rates after a one-year forecast. A dedicated screen compares the two bases class by class.
+
 Everything runs on a seeded synthetic portfolio. The calibration figures are illustrative and
 describe no real institution.
 
@@ -25,7 +29,7 @@ describe no real institution.
 | Cash at central and commercial banks | Low-credit-risk exemption; rating PD × senior unsecured LGD |
 | Undrawn Capital offers | Credit conversion factor × PD × LGD |
 
-Plus macro scenarios with probability weights, management overlays with approvals, a stress lab,
+Plus an IFRS 9 vs US GAAP comparison, macro scenarios with probability weights, management overlays with approvals, a stress lab,
 period close with a P&L identity check, model monitoring (Gini, PSI, calibration tests), an
 append-only hash-chained audit log, and runs that are reproducible from their ID.
 

@@ -598,6 +598,12 @@ def audit_log(limit: int = 200, _: Actor = Reader) -> dict[str, Any]:
         }
 
 
+@app.get("/bases/comparison")
+def bases_comparison(run_id: str | None = None, _: Actor = Reader) -> dict[str, Any]:
+    """IFRS 9 against US GAAP (CECL) for one run (docs/ecl-concept.md, US GAAP basis)."""
+    return _read(views.us_gaap_comparison, run_id)  # type: ignore[no-any-return]
+
+
 @app.get("/docs/model")
 def model_documentation(run_id: str | None = None, _: Actor = Reader) -> dict[str, Any]:
     """The model documentation, with the parameter set of the run it describes."""

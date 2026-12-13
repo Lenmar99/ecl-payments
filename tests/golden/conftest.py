@@ -124,6 +124,14 @@ GOLDEN_VALUES: dict[str, Any] = {
         "365+": 1.0,
     },
     "provision_matrix_segment_multipliers": {"enterprise": 0.8, "mid_market": 1.0, "smb": 1.3},
+    "us_gaap": {
+        "forecast_period_days": 365,
+        "reversion_period_days": 180,
+        "zero_loss_fi_types": ["central_bank"],
+        "cash_contractual_life_days": 30,
+        "unconditionally_cancellable_commitments": ["undrawn_capital_offer"],
+        "asc450_probable_events": ["insolvent"],
+    },
     "provision_matrix_forward_looking": {
         "base": 1.0,
         "upside": 0.9,

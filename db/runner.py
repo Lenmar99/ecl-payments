@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
@@ -24,7 +24,7 @@ from engine.capital import EXPOSURE_CLASS as CAPITAL
 from engine.capital import Advance, RepaymentHistory, capital_ecl
 from engine.commitments import EXPOSURE_CLASS as OFFERS
 from engine.commitments import CapitalOffer, commitment_ecl
-from engine.counterparty import FiExposure, counterparty_ecl
+from engine.counterparty import CASH, FiExposure, counterparty_ecl
 from engine.ecl import ResultRow, result_rows
 from engine.issuing import EXPOSURE_CLASS as ISSUING
 from engine.issuing import NegativeBalance, issuing_ecl
@@ -45,6 +45,15 @@ from engine.receivables import EXPOSURE_CLASS as TRADE
 from engine.receivables import Receivable, aging_bucket, trade_receivables_ecl
 from engine.scenarios import MacroPaths, PdShifter
 from engine.sensitivity import ScenarioRow, sensitivities
+from engine.us_gaap import (
+    CARRY_OVER,
+    asc450_accrual_cents,
+    capital_us_gaap,
+    carry_over,
+    cash_us_gaap,
+    issuing_us_gaap,
+    offers_us_gaap,
+)
 
 RUN_CLASSES = (
     "trade_receivables",
@@ -65,6 +74,7 @@ class RunOutput:
     results: list[ResultRow]
     liability: list[MerchantLiability]
     overlays: list[AppliedOverlay]
+    us_gaap: list[ResultRow] = field(default_factory=list)  # CECL rows (engine/us_gaap.py)
 
 
 def load_params(con: Connection, version: str) -> ParameterSet:
@@ -354,23 +364,26 @@ def compute(
     d = reporting_date
     rows: list[ResultRow] = []
     shifter = PdShifter(params, macro if macro is not None else load_macro(con))
+    fi, capital = load_fi_exposures(con, d), load_capital(con, d)
+    issuing, offers = load_negative_balances(con, d, "issuing"), load_offers(con, d)
     for r in trade_receivables_ecl(load_trade_receivables(con, d, params), params, shifter):
         rows += result_rows(
             TRADE, r.receivable.receivable_id, r.receivable.amount_cents, r.stage, r.result
         )
-    for f in counterparty_ecl(load_fi_exposures(con, d), params):
+    for f in counterparty_ecl(fi, params):
         rows += result_rows(
             f.exposure_class, f.exposure.exposure_id, f.exposure.amount_cents, f.stage, f.result
         )
-    for c in capital_ecl(load_capital(con, d), d, params, shifter):
+    for c in capital_ecl(capital, d, params, shifter):
         rows += result_rows(
             CAPITAL, c.advance.advance_id, max(0, c.signals.outstanding_cents), c.stage, c.result
         )
-    for i in issuing_ecl(load_negative_balances(con, d, "issuing"), params, shifter):
+    for i in issuing_ecl(issuing, params, shifter):
         rows += result_rows(
             ISSUING, i.balance.receivable_id, i.balance.amount_cents, i.stage, i.result
         )
-    for o in commitment_ecl(load_offers(con, d), params, shifter):
+    offer_results = commitment_ecl(offers, params, shifter)
+    for o in offer_results:
         rows += result_rows(OFFERS, o.offer.commitment_id, o.ead_cents, o.stage, o.result)
     for n in negative_balance_ecl(load_negative_balances(con, d, "acquiring"), params, shifter):
         rows += result_rows(
@@ -387,11 +400,38 @@ def compute(
     applied = (
         overlays if overlays is not None else apply_overlays(overlay_register.list_all(con), d)
     )
-    return RunOutput(rows, liability, applied)
+    gaap: list[ResultRow] = []
+    if params.has("us_gaap"):  # parameter sets from before the US GAAP basis have none
+        gaap = [carry_over(r) for r in rows if r.exposure_class in CARRY_OVER]
+        for f2 in cash_us_gaap(fi, params):
+            gaap += result_rows(
+                CASH, f2.exposure.exposure_id, f2.exposure.amount_cents, None, f2.result
+            )
+        for c2 in capital_us_gaap(capital, d, params, shifter):
+            gaap += result_rows(
+                CAPITAL,
+                c2.advance.advance_id,
+                max(0, c2.signals.outstanding_cents),
+                3 if c2.stage == 3 else None,
+                c2.result,
+            )
+        for i2 in issuing_us_gaap(issuing, params, shifter):
+            gaap += result_rows(
+                ISSUING,
+                i2.balance.receivable_id,
+                i2.balance.amount_cents,
+                3 if i2.stage == 3 else None,
+                i2.result,
+            )
+        for o2 in offers_us_gaap(
+            offers, [o.ead_cents for o in offer_results], [o.result for o in offer_results], params
+        ):
+            gaap += result_rows(OFFERS, o2.offer.commitment_id, o2.ead_cents, None, o2.result)
+    return RunOutput(rows, liability, applied, gaap)
 
 
 def liability_frames(
-    run_id: str, liability: list[MerchantLiability]
+    run_id: str, liability: list[MerchantLiability], params: ParameterSet
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     res, meth = [], []
     for m in liability:
@@ -418,6 +458,9 @@ def liability_frames(
                 "individually_assessed": m.individually_assessed,
                 "probable_outflow": m.probable_outflow,
                 "ias37_provision_cents": m.ias37_provision_cents,
+                "asc450_accrual_cents": asc450_accrual_cents(m, params)
+                if params.has("us_gaap")
+                else None,
                 "flags": json.dumps(list(m.flags)),
             }
         )
@@ -501,7 +544,7 @@ def execute_run(
     sens = run_sensitivities(run_id, rows, params)
     results = pd.DataFrame([r.__dict__ for r in rows])
     results.insert(0, "run_id", run_id)
-    liab, liab_methods = liability_frames(run_id, output.liability)
+    liab, liab_methods = liability_frames(run_id, output.liability, params)
     status = "blocked" if broken else "succeeded"
     message = (
         "; ".join(
@@ -515,6 +558,10 @@ def execute_run(
     try:
         insert_df(con, "runs", store_run(status, message))
         insert_df(con, "run_results", results)
+        if output.us_gaap:
+            gaap = pd.DataFrame([r.__dict__ for r in output.us_gaap])
+            gaap.insert(0, "run_id", run_id)
+            insert_df(con, "run_results_us_gaap", gaap)
         insert_df(con, "run_sensitivities", sens)
         if len(liab):
             insert_df(con, "merchant_liability_results", liab)

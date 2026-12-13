@@ -13,8 +13,9 @@ def test_migrations_create_every_spec_table() -> None:
         "0006_stress_and_monitoring",
         "0007_roles_and_audit_chain",
         "0008_parameter_requests",
+        "0009_us_gaap",
     ]
-    for table in (*SPEC_TABLES, "write_offs", "data_snapshots"):
+    for table in (*SPEC_TABLES, "write_offs", "data_snapshots", "run_results_us_gaap"):
         assert table_columns(con, table), f"missing table {table}"
 
 

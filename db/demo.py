@@ -41,6 +41,7 @@ START = [
     "/counterparties",
     "/parameters/requests",
     "/audit?limit=200",
+    "/bases/comparison",
 ]
 
 

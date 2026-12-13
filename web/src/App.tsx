@@ -3,6 +3,7 @@ import { HashRouter, NavLink, Route, Routes, useNavigate, useSearchParams } from
 import { DEMO, request, setApiUser, useApi, type Run } from "./api";
 import { CurrencyContext, UserContext, useRunLink, useUser, type Currency, type Role } from "./context";
 import AuditLog from "./pages/AuditLog";
+import Bases from "./pages/Bases";
 import ModelDocs from "./pages/ModelDocs";
 import Capital from "./pages/Capital";
 import ClassDrill from "./pages/ClassDrill";
@@ -29,6 +30,7 @@ const SCREENS: [string, string][] = [
   ["/overlays", "Overlays"],
   ["/stress", "Stress lab"],
   ["/reconciliation", "Reconciliation"],
+  ["/bases", "IFRS 9 vs US GAAP"],
   ["/monitoring", "Model monitoring"],
 ];
 const GOVERNANCE: [string, string][] = [
@@ -95,6 +97,7 @@ function Shell({ currency, setCurrency }: { currency: Currency; setCurrency: (c:
           <Route path="/overlays" element={<Overlays />} />
           <Route path="/stress" element={<StressLab />} />
           <Route path="/reconciliation" element={<Reconciliation />} />
+          <Route path="/bases" element={<Bases />} />
           <Route path="/monitoring" element={<Monitoring />} />
           <Route path="/runs/:id" element={<RunLineage />} />
           <Route path="/documentation" element={<ModelDocs />} />

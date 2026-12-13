@@ -1,6 +1,6 @@
 # Calibration: synthetic data vs reference H1 2026 targets
 
-Generated 2026-10-11 11:16 UTC by `make seed`. Seed 20260630, config hash `1a7df953bebb21f9`, data snapshot `3cd835a09b150dc4`.
+Generated 2026-12-13 13:41 UTC by `make seed`. Seed 20260630, config hash `c711bd2665683dcc`, data snapshot `3cd835a09b150dc4`.
 Tolerance: within 1% of target. Result: **28/28 targets pass**.
 
 Targets: `seed/calibration_targets.yaml` (illustrative figures for a reference acquirer, H1 2026). Units: EURbn or EURm as labelled.

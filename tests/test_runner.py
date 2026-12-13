@@ -265,3 +265,49 @@ def test_api_scenarios_and_overlays(
     assert own.status_code == 403  # analysts cannot approve
     ok = approver.post(f"/overlays/{created['overlay_id']}/approve")
     assert ok.json()["status"] == "approved"
+
+
+def test_us_gaap_basis_stored_and_compared(seeded_db: Connection, run_id: str) -> None:
+    """US GAAP rows exist for every allowance class; every IFRS 9 stage 1 advance carries at
+    least its IFRS 9 amount (lifetime, not 12 months) and stage 3 the same; cancellable offers
+    carry none; carried-over classes match IFRS 9 to the cent; the comparison view adds up.
+    (Stage 2 can fall: the forecast PD reverts to the long-run PD after the forecast period.)"""
+    from db.views import us_gaap_comparison
+
+    by = {
+        (str(b), str(c)): int(v)
+        for b, c, v in seeded_db.execute(
+            "SELECT 'ifrs9', exposure_class, sum(ecl_cents) FROM run_results WHERE run_id = ? "
+            "AND scenario = 'weighted' GROUP BY 2 UNION ALL "
+            "SELECT 'us_gaap', exposure_class, sum(ecl_cents) FROM run_results_us_gaap "
+            "WHERE run_id = ? AND scenario = 'weighted' GROUP BY 2",
+            [run_id, run_id],
+        ).fetchall()
+    }
+    assert {c for b, c in by if b == "us_gaap"} == set(RUN_CLASSES) - {
+        "merchant_liability_economic"
+    }
+    lower = seeded_db.execute(
+        "SELECT i.stage, count(*) FILTER (WHERE g.ecl_cents < i.ecl_cents), "
+        "count(*) FILTER (WHERE g.ecl_cents <> i.ecl_cents) FROM run_results i "
+        "JOIN run_results_us_gaap g USING (run_id, exposure_class, exposure_id, scenario) "
+        "WHERE i.run_id = ? AND i.exposure_class = 'capital' AND i.scenario = 'weighted' "
+        "GROUP BY 1",
+        [run_id],
+    ).fetchall()
+    for stage, below, differs in lower:
+        if stage == 1:
+            assert below == 0
+        if stage == 3:
+            assert differs == 0
+    assert (
+        by[("us_gaap", "issuing_negative_balances")] >= by[("ifrs9", "issuing_negative_balances")]
+    )
+    assert by[("us_gaap", "undrawn_capital_offers")] == 0
+    for cls in ("trade_receivables", "settlement_receivables_fi", "negative_balances_merchant"):
+        assert by[("us_gaap", cls)] == by[("ifrs9", cls)], cls
+    view = us_gaap_comparison(seeded_db, run_id)
+    assert view["available"]
+    diff = sum(r["difference_eur"] for r in view["by_class"])
+    assert abs(view["totals"]["difference_eur"] - diff) < 0.01
+    assert view["liability"]["asc450_accrual_eur"] <= view["liability"]["ias37_provision_eur"]

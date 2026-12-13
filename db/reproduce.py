@@ -2,7 +2,8 @@
 
 A run is reproducible when its data snapshot and parameter set are unchanged: the engine is
 re-run on the same date with the overlays the run applied, and every stored result row must
-come back identical (to the cent and to the last bit of each PD and LGD).
+come back identical (to the cent and to the last bit of each PD and LGD), on both the IFRS 9
+basis (run_results) and the US GAAP basis (run_results_us_gaap).
 """
 
 from __future__ import annotations
@@ -83,22 +84,24 @@ def reproduce_run(con: Connection, run_id: str, user: str = "system") -> Reprodu
     has_liability = bool(liab and liab[0])
     out = compute(con, params, reporting_date, with_liability=has_liability, overlays=overlays)
     stored = {
-        tuple(r[:3]): tuple(r[3:])
+        (table, *r[:3]): tuple(r[3:])
+        for table in ("run_results", "run_results_us_gaap")
         for r in con.execute(
             "SELECT exposure_class, exposure_id, scenario, stage, pd, lgd, ead_cents, ecl_cents "
-            "FROM run_results WHERE run_id = ?",
+            f"FROM {table} WHERE run_id = ?",
             [run_id],
         ).fetchall()
     }
     fresh = {
-        (r.exposure_class, r.exposure_id, r.scenario): (
+        (table, r.exposure_class, r.exposure_id, r.scenario): (
             r.stage,
             r.pd,
             r.lgd,
             r.ead_cents,
             r.ecl_cents,
         )
-        for r in out.results
+        for table, rows in (("run_results", out.results), ("run_results_us_gaap", out.us_gaap))
+        for r in rows
     }
     diffs = []
     for key in sorted(set(stored) | set(fresh), key=str):

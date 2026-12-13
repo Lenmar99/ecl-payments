@@ -12,6 +12,8 @@ Stage 3: no repayment for 90 days, offboarded, insolvent or fraud investigation.
 Stage 2: pace below 50% of expected, no repayment for 30 days, sales down 40%,
 PD doubled since origination and above the floor, or watchlist.
 ECL horizon: 12 months (stage 1), remaining life (stage 2), PD = 100% (stage 3).
+US GAAP (engine/us_gaap.py): remaining life for every advance, with the annual PD reverting
+from the scenario PD to the long-run PD after the forecast period; impaired as stage 3.
 Remaining life = outstanding / recent repayment pace, capped. EAD runs off with that
 pace; losses are discounted at the effective rate implied by the fee.
 """
@@ -26,7 +28,7 @@ from decimal import ROUND_CEILING, ROUND_HALF_EVEN, Decimal, localcontext
 from engine.ecl import PRECISION, EclInput, EclResult, ScenarioPath, expected_credit_loss
 from engine.lgd import scenario_lgd
 from engine.params import ParameterSet, dec
-from engine.pd import period_hazard
+from engine.pd import period_hazard, reverted_annual_pd
 from engine.scenarios import PdShifter, scenario_pds
 
 EXPOSURE_CLASS = "capital"
@@ -201,8 +203,11 @@ def ecl_at_stage(
     stage: int,
     params: ParameterSet,
     shifter: PdShifter | None = None,
+    us_gaap: bool = False,
 ) -> tuple[EclResult, int, int]:
-    """ECL for a given stage. Returns (result, remaining life days, horizon days)."""
+    """ECL for a given stage. Returns (result, remaining life days, horizon days).
+    With `us_gaap`, stages 1 and 2 both run over the remaining life and each period's
+    annual PD reverts to the long-run PD (`pd_12m` without the macro shift)."""
     weights = params.scenario_weights()
     lgds = {sc: scenario_lgd(params, LGD_KEY, sc) for sc in weights}
     outstanding = max(0, s.outstanding_cents)
@@ -217,7 +222,7 @@ def ecl_at_stage(
         )
         return res, life, 0
     basis = params.day_count()
-    horizon = min(life, basis) if stage == 1 else life
+    horizon = min(life, basis) if stage == 1 and not us_gaap else life
     period = int(params.get("capital_term_structure")["period_days"])
     days = [period] * (horizon // period) + ([horizon % period] if horizon % period else [])
     ead: list[int] = []
@@ -229,7 +234,19 @@ def ecl_at_stage(
     with localcontext() as ctx:
         ctx.prec = PRECISION
         annual = scenario_pds(shifter, params, pd_12m, adv.region, adv.category)
-        hazards = {sc: [period_hazard(annual[sc], d, basis) for d in days] for sc in weights}
+        if us_gaap:
+            g = params.get("us_gaap")
+            fc, rv = int(g["forecast_period_days"]), int(g["reversion_period_days"])
+            starts = [sum(days[:i]) for i in range(len(days))]
+            hazards = {
+                sc: [
+                    period_hazard(reverted_annual_pd(annual[sc], pd_12m, e, fc, rv), d, basis)
+                    for e, d in zip(starts, days, strict=True)
+                ]
+                for sc in weights
+            }
+        else:
+            hazards = {sc: [period_hazard(annual[sc], d, basis) for d in days] for sc in weights}
         daily_growth = (Decimal(adv.amount_cents + adv.fee_cents) / adv.amount_cents) ** (
             ONE / adv.expected_term_days
         )

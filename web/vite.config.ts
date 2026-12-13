@@ -5,7 +5,7 @@ const apiTarget = process.env.VITE_API_URL ?? "http://localhost:8000";
 // API routes proxied in development; the UI itself uses hash routes (#/...).
 // Must cover every top-level API path (tests/test_api.py checks it against the FastAPI app).
 export const apiPaths = [
-  "/api", "/audit", "/capital", "/counterparties", "/docs", "/health", "/me", "/merchants",
+  "/api", "/audit", "/bases", "/capital", "/counterparties", "/docs", "/health", "/me", "/merchants",
   "/monitoring", "/overlays", "/parameters", "/portfolio", "/receivables", "/replay", "/reports",
   "/runs", "/scenarios", "/stress", "/users",
 ];

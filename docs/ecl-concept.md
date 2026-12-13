@@ -159,6 +159,39 @@ Every run produces an allowance that ties to the P&L through one identity, the s
 
 **Key metrics to show on the home screen:** total allowance; P&L charge for the period; credit loss in basis points of volume; allowance-to-write-off coverage; stage 2 share of Capital; share of net merchant exposure in the top 50 names; deposit shortfall.
 
+## US GAAP basis (CECL, ASC 326)
+
+Every run also values the book under US GAAP. Under ASC 326, the current expected credit loss (CECL) model, the allowance is lifetime expected loss for every asset from the day it is recognised, with no stages. Both bases use the same data snapshot, parameter set, PDs, LGDs, exposures and macro scenarios, so the difference between them comes only from the accounting rules. Results go to their own table (`run_results_us_gaap`), and the IFRS 9 results are unchanged.
+
+**Reasonable and supportable forecast, then reversion.** For any period that starts within the forecast period F, the scenario PD (with the macro shift) is used. After F, the annual PD reverts straight-line over R days to the long-run PD (without the macro shift), which stands in for historical loss information:
+
+```latex
+w(e) = \begin{cases} 1 & e < F \\ \max\left(0,\ 1 - \frac{e - F}{R}\right) & e \ge F \end{cases} \qquad PD^{annual}_{s,t} = w(e_t)\, PD_s + \left(1 - w(e_t)\right) PD^{long\text{-}run}
+```
+
+Here e_t is the number of days elapsed at the start of period t. The period hazard follows from PD-annual as under IFRS 9. Probability-weighted scenarios are kept: ASC 326 allows them but doesn't require them, and keeping them isolates the accounting difference.
+
+| # | Exposure class | IFRS 9 (today) | US GAAP (CECL) |
+| --- | --- | --- | --- |
+| 1 | Merchant potential liability | IAS 37 provision when an outflow is probable (insolvent or under fraud investigation), scenario-weighted best estimate | ASC 450 accrual only when a loss is probable, meaning likely to occur (insolvent). With no best estimate within the range, the low end is accrued (the lowest scenario). Economic expected loss is unchanged. |
+| 2 | Capital | 12 months in stage 1, lifetime in stages 2 and 3 | Lifetime for every advance, with reversion after the forecast period; credit-impaired advances as in stage 3 |
+| 3 | Trade receivables | Simplified approach: lifetime provision matrix | Same: an aging matrix meets ASC 326 |
+| 4 | Receivables from merchants and financial institutions | Lifetime to settlement; merchant side lifetime | Same |
+| 5 | Issuing negative balances | Staged on days in arrears | Lifetime for every balance; impaired as in stage 3 |
+| 6 | Cash at central and commercial banks | Low-credit-risk exemption, 12-month PD | No exemption. Central banks carry a zero-loss expectation; commercial-bank cash is valued over its contractual life (parameter `us_gaap.cash_contractual_life_days`). |
+| 7 | Undrawn Capital offers | Conversion factor × 12-month PD × LGD | No allowance: offers the acquirer can withdraw unconditionally are out of scope for off-balance-sheet credit losses |
+
+**Decisions this basis rests on** (parameters in `us_gaap`, to be confirmed by accounting policy):
+
+- Merchant cash advances are treated as financial assets at amortized cost in scope of ASC 326. If they're instead accounted for as purchases of future receivables, the classification and the allowance need revisiting.
+- Undrawn Capital offers are unconditionally cancellable (`unconditionally_cancellable_commitments`).
+- The forecast period is 365 days, matching the four quarters averaged by the macro satellite model, and reversion is straight-line over 180 days.
+- Overlays apply to both bases unchanged. The US GAAP counterpart is a qualitative adjustment.
+
+**Reconciliation.** The P&L identity holds under both bases, with the same write-offs and recoveries. The US GAAP charge is write-offs + closing − opening US GAAP allowance − recoveries, which needs the opening run's US GAAP results. Under CECL, the allowance on a new advance builds at origination, so the charge front-loads relative to IFRS 9 stage 1.
+
+**Screen:** "IFRS 9 vs US GAAP" compares the allowance by class under both bases, the difference and its driver, the P&L charge under each, and the IAS 37 provision against the ASC 450 accrual.
+
 ## Validation, monitoring and governance
 
 The model is only usable at a supervised bank if it can be validated, explained and overridden under control. Build these in from day one, not after.

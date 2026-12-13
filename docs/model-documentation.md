@@ -69,6 +69,19 @@ approved by someone other than the owner, reported separately from model ECL.
 run; the identity P&L charge = write-offs + closing − opening − recoveries must hold to zero
 difference or the closing run is blocked.
 
+**US GAAP basis (CECL, ASC 326).** Every run is also valued under US GAAP, with the same data,
+PDs, LGDs, exposures, scenarios and overlays, and stored separately (`run_results_us_gaap`). There
+are no stages: every asset carries lifetime expected loss from recognition, and credit-impaired
+assets are treated as in stage 3. Forecast scenario PDs apply for 365 days, then the annual PD
+reverts straight-line over 180 days to the long-run PD (without the macro shift). Capital and
+Issuing use lifetime for every exposure. Cash at banks has no low-credit-risk exemption: central
+banks carry a zero-loss expectation, and commercial-bank cash runs over a 30-day contractual life.
+Undrawn Capital offers are unconditionally cancellable, so they carry no allowance. Trade,
+settlement and negative merchant balances are already lifetime and carry over unchanged. For
+merchant liability, an ASC 450 accrual replaces the IAS 37 provision: it is booked only when a loss
+is likely to occur (insolvency), at the low end of the scenario range. The US GAAP charge uses the
+same identity, write-offs and recoveries. Shown on the IFRS 9 vs US GAAP screen.
+
 ## 3. Data and calibration
 
 Synthetic portfolio with a fixed seed (`make seed`), calibrated to 28 targets within 1%: processed
@@ -102,6 +115,9 @@ recalibration on real loss history before use.
   as of an earlier date uses today's ratings.
 - The deposit appetite by grade is a placeholder and produces a large aggregate shortfall.
 - Identification is by user name only; production needs single sign-on.
+- US GAAP basis: treating merchant cash advances as amortized-cost financial assets in scope of
+  ASC 326, and undrawn offers as unconditionally cancellable, are accounting-policy assumptions.
+  The forecast and reversion periods are placeholders.
 
 ## 6. Governance
 

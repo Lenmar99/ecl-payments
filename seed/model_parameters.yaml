@@ -163,6 +163,16 @@ parameters:
     description: Behavioural PD for Capital, logit(PD) = logit(grade PD) + sum(beta x signal). Placeholder weights, to be fitted on closed advances
     value: {pace_shortfall: 1.5, days_without_payment_per_30: 0.7, sales_decline: 1.0}
 
+  us_gaap:
+    description: US GAAP basis (CECL, ASC 326; ASC 450) - forecast and reversion periods, zero-loss counterparty types, cash contractual life, cancellable commitments, ASC 450 probable events
+    value:
+      forecast_period_days: 365
+      reversion_period_days: 180
+      zero_loss_fi_types: [central_bank]
+      cash_contractual_life_days: 30
+      unconditionally_cancellable_commitments: [undrawn_capital_offer]
+      asc450_probable_events: [insolvent]
+
   capital_term_structure:
     description: Capital lifetime projection - period length and cap on remaining life (days)
     value: {period_days: 30, max_life_days: 540}

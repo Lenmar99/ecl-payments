@@ -32,3 +32,25 @@ def marginal_pds(hazards: Sequence[Decimal]) -> list[Decimal]:
 
 def cumulative_pd(hazards: Sequence[Decimal]) -> Decimal:
     return sum(marginal_pds(hazards), Decimal(0))
+
+
+def reversion_weight(elapsed_days: int, forecast_days: int, reversion_days: int) -> Decimal:
+    """Weight on the forecast PD for a period starting `elapsed_days` in (US GAAP reversion):
+    1 inside the forecast period, then straight-line to 0 over the reversion period."""
+    if elapsed_days < forecast_days:
+        return ONE
+    if reversion_days <= 0:
+        return Decimal(0)
+    return max(Decimal(0), ONE - Decimal(elapsed_days - forecast_days) / Decimal(reversion_days))
+
+
+def reverted_annual_pd(
+    pd_forecast: Decimal,
+    pd_long_run: Decimal,
+    elapsed_days: int,
+    forecast_days: int,
+    reversion_days: int,
+) -> Decimal:
+    """Annual PD for a period: w x forecast PD + (1 - w) x long-run PD."""
+    w = reversion_weight(elapsed_days, forecast_days, reversion_days)
+    return w * pd_forecast + (ONE - w) * pd_long_run

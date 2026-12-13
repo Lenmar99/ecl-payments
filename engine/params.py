@@ -34,6 +34,9 @@ class ParameterSet:
                 f"model parameter '{name}' missing from version {self.version}"
             ) from None
 
+    def has(self, name: str) -> bool:
+        return name in self.values
+
     # ---- typed accessors
 
     def scenario_weights(self) -> dict[str, Decimal]:

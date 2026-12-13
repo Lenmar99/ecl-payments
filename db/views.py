@@ -11,7 +11,14 @@ import pandas as pd
 
 from db.monitoring import monitoring_report
 from db.reconciliation import movement_table, reconciliation_table, stage_movement_table
-from db.runner import IFRS9_CLASSES, latest_snapshot, load_params, run_summary, scenario_summary
+from db.runner import (
+    IFRS9_CLASSES,
+    latest_snapshot,
+    load_params,
+    merchants_as_of,
+    run_summary,
+    scenario_summary,
+)
 from db.store import Connection
 from engine.merchant_liability import EXPOSURE_CLASS as LIABILITY
 from engine.receivables import aging_bucket
@@ -585,3 +592,128 @@ def monitoring(con: Connection, run_id: str | None) -> Json:
 
 def as_date(s: str | None) -> date | None:
     return None if s is None else date.fromisoformat(s)
+
+
+# What drives the US GAAP difference per class (docs/ecl-concept.md, US GAAP basis).
+US_GAAP_DRIVER = {
+    "capital": "Lifetime for every advance (no stage 1); reversion after the forecast period",
+    "issuing_negative_balances": "Lifetime for every balance (no stage 1)",
+    "undrawn_capital_offers": "Unconditionally cancellable: no allowance",
+    "cash_at_banks": "No low-credit-risk exemption: contractual life; central banks zero-loss",
+    "trade_receivables": "None: already lifetime (simplified approach)",
+    "settlement_receivables_fi": "None: already lifetime to settlement",
+    "negative_balances_merchant": "None: already lifetime",
+}
+
+
+def _model_by_class(con: Connection, table: str, run_id: str) -> dict[str, int]:
+    rows = con.execute(
+        f"SELECT exposure_class, sum(ecl_cents) FROM {table} "
+        "WHERE run_id = ? AND scenario = 'weighted' GROUP BY 1",
+        [run_id],
+    ).fetchall()
+    return {str(c): int(v) for c, v in rows}
+
+
+def us_gaap_comparison(con: Connection, run_id: str | None) -> Json:
+    """IFRS 9 against US GAAP (CECL) for one run: allowance by class, the P&L charge on each
+    basis, the Capital book by IFRS 9 stage, and the IAS 37 provision against the ASC 450
+    accrual. Overlays, write-offs and recoveries are the same on both bases."""
+    run = resolve_run(con, run_id)
+    rid = run["run_id"]
+    gaap = _model_by_class(con, "run_results_us_gaap", rid)
+    if not gaap:
+        return {"run": run, "available": False}
+    ifrs = _model_by_class(con, "run_results", rid)
+    overlay = {
+        str(c): int(v)
+        for c, v in con.execute(
+            "SELECT exposure_class, sum(amount_cents) FROM run_overlays WHERE run_id = ? "
+            "GROUP BY 1",
+            [rid],
+        ).fetchall()
+    }
+    by_class: list[Json] = []
+    for cls in IFRS9_CLASSES:
+        i, g, o = ifrs.get(cls, 0), gaap.get(cls, 0), overlay.get(cls, 0)
+        by_class.append(
+            {
+                "exposure_class": cls,
+                "ifrs9_eur": (i + o) / 100,
+                "us_gaap_eur": (g + o) / 100,
+                "difference_eur": (g - i) / 100,
+                "overlay_eur": o / 100,
+                "driver": US_GAAP_DRIVER.get(cls, ""),
+            }
+        )
+    totals = {
+        "ifrs9_eur": sum(r["ifrs9_eur"] for r in by_class),
+        "us_gaap_eur": sum(r["us_gaap_eur"] for r in by_class),
+    }
+    totals["difference_eur"] = totals["us_gaap_eur"] - totals["ifrs9_eur"]
+
+    charge = None
+    opening = run.get("opening_run_id")
+    if opening:
+        gaap_open = _model_by_class(con, "run_results_us_gaap", opening)
+        rec = con.execute(
+            "SELECT sum(pnl_charge_cents), sum(write_offs_cents), sum(recoveries_cents) "
+            "FROM reconciliations WHERE closing_run_id = ?",
+            [rid],
+        ).fetchone()
+        if gaap_open and rec and rec[0] is not None:
+            ifrs_open = _model_by_class(con, "run_results", opening)
+            # same overlays, write-offs and recoveries: only the model allowance differs
+            shift = sum(gaap.get(c, 0) - ifrs.get(c, 0) for c in IFRS9_CLASSES) - sum(
+                gaap_open.get(c, 0) - ifrs_open.get(c, 0) for c in IFRS9_CLASSES
+            )
+            charge = {
+                "opening_date": run.get("opening_date"),
+                "ifrs9_eur": int(rec[0]) / 100,
+                "us_gaap_eur": (int(rec[0]) + shift) / 100,
+                "write_offs_eur": int(rec[1]) / 100,
+                "recoveries_eur": int(rec[2]) / 100,
+                "opening_ifrs9_eur": sum(ifrs_open.get(c, 0) for c in IFRS9_CLASSES) / 100,
+                "opening_us_gaap_eur": sum(gaap_open.get(c, 0) for c in IFRS9_CLASSES) / 100,
+            }
+
+    capital = con.execute(
+        "SELECT i.stage AS ifrs9_stage, count(*) AS advances, sum(i.ead_cents) / 100 AS ead_eur, "
+        "sum(i.ecl_cents) / 100 AS ifrs9_eur, sum(g.ecl_cents) / 100 AS us_gaap_eur "
+        "FROM run_results i JOIN run_results_us_gaap g USING (run_id, exposure_class, "
+        "exposure_id, scenario) WHERE i.run_id = ? AND i.exposure_class = 'capital' "
+        "AND i.scenario = 'weighted' GROUP BY 1 ORDER BY 1",
+        [rid],
+    ).df()
+    liab = con.execute(
+        "SELECT count(*) FILTER (WHERE ias37_provision_cents > 0), "
+        "sum(ias37_provision_cents) / 100, count(*) FILTER (WHERE asc450_accrual_cents > 0), "
+        "sum(asc450_accrual_cents) / 100 FROM merchant_liability_results WHERE run_id = ?",
+        [rid],
+    ).fetchone()
+    names = con.execute(
+        "SELECT r.merchant_id, m.name, m.credit_event, "
+        "r.ias37_provision_cents / 100 AS ias37_provision_eur, "
+        "r.asc450_accrual_cents / 100 AS asc450_accrual_eur FROM merchant_liability_results r "
+        f"JOIN {merchants_as_of(as_date(run['reporting_date']) or date.today())} m "
+        "USING (merchant_id) WHERE r.run_id = ? AND "
+        "(r.ias37_provision_cents > 0 OR r.asc450_accrual_cents > 0) "
+        "ORDER BY r.ias37_provision_cents DESC LIMIT 20",
+        [rid],
+    ).df()
+    return {
+        "run": run,
+        "available": True,
+        "by_class": by_class,
+        "totals": totals,
+        "charge": charge,
+        "capital_by_stage": records(capital),
+        "liability": {
+            "ias37_merchants": int(liab[0]) if liab else 0,
+            "ias37_provision_eur": float(liab[1]) if liab and liab[1] is not None else 0.0,
+            "asc450_merchants": int(liab[2]) if liab else 0,
+            "asc450_accrual_eur": float(liab[3]) if liab and liab[3] is not None else 0.0,
+            "names": records(names),
+        },
+        "settings": load_params(con, run["parameter_version"]).get("us_gaap"),
+    }
