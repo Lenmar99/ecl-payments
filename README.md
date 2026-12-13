@@ -11,7 +11,7 @@ It reports credit loss two ways from one engine:
 Everything runs on a seeded synthetic portfolio. The calibration figures are illustrative and
 describe no real institution.
 
-**Live demo:** a read-only snapshot of the latest closing run (see [Static demo](#static-demo)).
+**Live demo:** [ecl-payments.vercel.app](https://ecl-payments.vercel.app), a read-only snapshot of the latest closing run (see [Static demo](#static-demo)).
 
 ## What's in it
 
